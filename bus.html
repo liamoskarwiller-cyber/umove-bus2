@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<title>Bus</title>
+
+<style>
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #111;
+    color: #fff;
+}
+
+header {
+    background: #000;
+    padding: 20px;
+    font-size: 26px;
+    cursor: pointer;
+}
+
+main {
+    padding: 40px;
+    font-size: 28px;
+}
+
+.label {
+    color: #aaa;
+    margin-top: 20px;
+}
+
+.value {
+    font-size: 36px;
+    font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<header onclick="history.back()">← Tilbage</header>
+
+<main>
+    <div class="label">Bus</div>
+    <div class="value" id="busnr"></div>
+
+    <div class="label">Linje</div>
+    <div class="value" id="line"></div>
+
+    <div class="label">Destination</div>
+    <div class="value" id="dest"></div>
+
+    <div class="label">Turnummer</div>
+    <div class="value" id="turn"></div>
+
+    <div class="label">Næste stop</div>
+    <div class="value" id="next"></div>
+</main>
+
+<script>
+const params = new URLSearchParams(window.location.search);
+const bus = params.get("bus");
+
+document.getElementById("busnr").innerText = bus;
+
+async function loadBus() {
+    try {
+        const r = await fetch(
+            `https://wsilb.moviatrafik.dk/infotainment/v3/vehicle/${bus}/1`
+        );
+        const d = await r.json();
+
+        document.getElementById("line").innerText =
+            d.journey?.lineDesignation || "--";
+
+        document.getElementById("dest").innerText =
+            d.primaryDestination || "--";
+
+        // ✅ KORREKT TURNUMMER
+        const ref = d.journey?.ref;
+        const turn = ref ? parseInt(ref.split("J")[1], 10) : "--";
+        document.getElementById("turn").innerText = turn;
+
+        document.getElementById("next").innerText =
+            d.nextStops?.[0]?.stopPoint?.name || "Ingen data";
+
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+
+loadBus();
+setInterval(loadBus, 1000);
+</script>
+
+</body>
+</html>

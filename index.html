@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<title>uMove – Bagsværd Garage</title>
+
+<style>
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #111;
+}
+
+header {
+    background: #000;
+    color: #fff;
+    padding: 20px;
+    font-size: 26px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+button {
+    font-size: 18px;
+    padding: 8px 16px;
+}
+
+#list {
+    height: calc(100vh - 80px);
+    overflow-y: auto;
+}
+
+.row {
+    display: grid;
+    grid-template-columns: 120px 120px 1fr 140px;
+    padding: 18px 20px;
+    font-size: 22px;
+    cursor: pointer;
+}
+
+.row:nth-child(even) { background: #fff; }
+.row:nth-child(odd) { background: #e5e5e5; }
+
+.row:hover { background: #ccc; }
+</style>
+</head>
+
+<body>
+
+<header>
+    <div>uMove – Bagsværd Garage</div>
+    <button onclick="refreshAll()">Opdater</button>
+</header>
+
+<div id="list"></div>
+
+<script>
+const buses = [
+7021,7022,7023,7024,7025,7026,7027,7028,
+7381,7383,7673,
+7345,7346,7347,7348,7349,7350,7351,7352,7353,
+7371,7372,7373,7374,7375,7376,
+7901,7902,7903,7904,7905,7906,7907,7908,7909,7910,7911,7912,7913,7914,7915,7916,7917,
+7734,7735,7736,7737,7738,7739,7740,7741,7742,7743,7744,7745,7746,7747,7748,7749,7750,7751,7752
+];
+
+const list = document.getElementById("list");
+const rows = {};
+
+// 🔹 Opret rækker ÉN gang i korrekt rækkefølge
+for (const bus of buses) {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.onclick = () => location.href = `bus.html?bus=${bus}`;
+
+    row.innerHTML = `
+        <div id="bus-${bus}">${bus}</div>
+        <div id="line-${bus}">--</div>
+        <div id="dest-${bus}">--</div>
+        <div id="turn-${bus}">--</div>
+    `;
+
+    rows[bus] = row;
+    list.appendChild(row);
+}
+
+// 🔄 Opdater data uden at røre DOM-strukturen
+async function refreshAll() {
+    for (const bus of buses) {
+        try {
+            const r = await fetch(`https://wsilb.moviatrafik.dk/infotainment/v3/vehicle/${bus}/1`);
+            const d = await r.json();
+
+            document.getElementById(`line-${bus}`).innerText =
+                d.journey?.lineDesignation || "--";
+
+            document.getElementById(`dest-${bus}`).innerText =
+                d.primaryDestination || "IKKE I RUTE";
+
+            const ref = d.journey?.ref;
+            const turn = ref ? parseInt(ref.split("J")[1], 10) : "--";
+            document.getElementById(`turn-${bus}`).innerText = turn;
+
+        } catch {
+            // ignorer fejl
+        }
+    }
+}
+
+// Kør én gang ved load
+refreshAll();
+</script>
+
+</body>
+</html>
