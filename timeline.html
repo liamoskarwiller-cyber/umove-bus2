@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<title>Bus Timeline</title>
+
+<style>
+:root {
+    --axis-x: 160px; /* flyt ALT ved at ændre dette tal */
+}
+
+@font-face {
+    font-family: "AtBDigital-Regular";
+    src: url("fonts/AtBDigital-Regular.otf") format("opentype");
+}
+@font-face {
+    font-family: "AtBDigital-Medium";
+    src: url("fonts/AtBDigital-Medium.otf") format("opentype");
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    background: #f9f9f9;
+    color: #111;
+    font-family: Arial, sans-serif;
+}
+
+
+
+#timeline {
+    position: relative;
+    width: 100%;
+    padding: 120px 0;
+}
+
+
+/* lodret linje */
+
+
+/* stop */
+.stop {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    margin: 120px 0;
+    min-height: 80px;
+}
+
+/* prik */
+.dot {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    left: calc(var(--axis-x) - 26px);
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: #fff;
+    border: 6px solid #444;
+    z-index: 2;
+}
+
+.stop.current .dot {
+    background: green;
+    border-color: green;
+}
+
+/* tid */
+.stop-time {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    left: 20px;
+    font-size: 34px;
+    font-family: "AtBDigital-Regular", Arial, sans-serif;
+}
+
+/* wrapper for name + connections: stacked vertically */
+.stop-content {
+    display: flex;
+    flex-direction: column;
+    margin-left: calc(var(--axis-x) + 60px);
+    padding-top: 14px;
+}
+
+/* navn + forsinkelse */
+.stop-name {
+    position: relative;
+    font-size: 40px;
+    display: inline-block;
+}
+
+.stop.timingpoint .stop-name {
+    font-family: "AtBDigital-Medium", Arial, sans-serif;
+}
+.stop.regular .stop-name {
+    font-family: "AtBDigital-Regular", Arial, sans-serif;
+}
+
+/* forsinkelse */
+.delay {
+    font-size: 32px;
+}
+
+/* ===== CONNECTIONS ===== */
+
+.connections {
+    display: flex;
+    align-items: flex-start; /* justerer toppen af busser og andre transportmidler */
+    gap: 20px;               /* afstand mellem busser og andre transportformer */
+    margin-top: 8px;
+}
+
+/* BUSSER – lodret grid med max 2 rækker */
+.bus-connections {
+    display: grid;
+    grid-template-rows: 30px 30px;   /* maks 2 rækker lodret */
+    grid-auto-columns: 60px;         /* nye kolonner til højre */
+    grid-auto-flow: column;          /* fyld lodret først */
+    gap: 5px;
+}
+
+/* bus SVG */
+.bus-connections img {
+    width: 60px;
+    height: 30px;
+}
+
+/* ANDRE TRANSPORTFORMER – står til højre for busserne */
+.other-connections {
+    display: flex;
+    flex-direction: column; /* lodret liste */
+    gap: 10px;
+}
+
+.other-connections img {
+    width: 65px;
+    height: 65px;
+}
+
+.delay.green { color: #1a9c2c; }
+.delay.yellow { color: #c79b00; }
+.delay.red { color: #c00000; }
+#clock {
+    position: fixed;
+    top: 30px;
+    right: 40px;
+    font-size: 36px;
+    font-family: "AtBDigital-Medium", Arial, sans-serif;
+    color: #111;
+}
+#header {
+    position: fixed;
+    top: 30px;
+    left: 40px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    z-index: 10;
+}
+
+#lineImage {
+    height: 90px;
+    width: auto;
+}
+
+#busInfo {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+#busNumber {
+    font-size: 34px;
+    font-family: "AtBDigital-Medium", Arial, sans-serif;
+}
+
+#destination {
+    font-size: 28px;
+    font-family: "AtBDigital-Regular", Arial, sans-serif;
+}
+
+#header {
+    position: fixed;
+    top: 30px;
+    left: 40px;
+    font-size: 40px;
+    font-family: "AtBDigital-Medium", Arial, sans-serif;
+}
+
+
+</style>
+</head>
+
+<body>
+<div id="header">
+    <img id="lineImage" alt="Linje" />
+    <div id="busInfo">
+        <div id="busNumber"></div>
+        <div id="destination"></div>
+    </div>
+</div>
+
+<div id="clock"></div>
+
+<div id="timeline">
+    <div id="line"></div>
+</div>
+
+<script>
+let lastCurrentStopId = null;
+
+const bus =
+    new URLSearchParams(window.location.search).get("bus") || 7021;
+
+const timeline = document.getElementById("timeline");
+const line = document.getElementById("line");
+
+function formatTime(dt) {
+    if (!dt) return "--:--";
+    const d = new Date(dt);
+    return d.toLocaleTimeString("da-DK", {
+        hour: "2-digit",
+        minute: "2-digit"
+    });
+}
+
+function calcDelay(timetabled, expected) {
+    if (!timetabled || !expected) return "";
+
+    const diffSec = Math.round(
+        (new Date(expected) - new Date(timetabled)) / 1000
+    );
+
+    if (diffSec === 0) return "";
+
+    const abs = Math.abs(diffSec);
+    const sign = diffSec > 0 ? "+" : "-";
+
+    let text = "";
+    let cls = "";
+
+    if (abs < 60) {
+        text = `${sign}${abs} sek`;
+        cls = diffSec > 0 ? "green" : "red";
+    } else {
+        const min = Math.round(abs / 60);
+        text = `${sign}${min} min`;
+
+        if (diffSec > 0) {
+            cls = min <= 3 ? "green" : "yellow";
+        } else {
+            cls = "red";
+        }
+    }
+
+    return `<span class="delay ${cls}">${text}</span>`;
+}
+
+async function loadTimeline() {
+    try {
+        const res = await fetch(
+            `https://movia-proxy.liamoskarwiller.workers.dev/infotainment/v3/vehicle/${bus}/1/?includeNextStops=150`
+        );
+        if (!res.ok) throw new Error("Fetch fejlede");
+
+        const data = await res.json();
+let destinationText = data.primaryDestination || "";
+
+if (data.secondaryDestination) {
+    destinationText = `${data.primaryDestination}, ${data.secondaryDestination}`;
+}
+
+document.getElementById("destination").innerText = destinationText;
+
+// LINJENUMMER (fra querystring eller fallback)
+const lineName = data.journey?.lineDesignation || "unknown";
+
+
+// billede af linjen
+document.getElementById("lineImage").src =
+    `images/lines/${lineName}.png`;
+
+// bus / vognnummer
+document.getElementById("busNumber").innerText =
+    `Bus ${data.vehicle?.number || bus}`;
+
+
+
+
+
+        const displayMode = data.displayMode;
+        const nextStops = data.nextStops || [];
+        const currentStop = data.currentStop;
+
+        timeline.querySelectorAll(".stop").forEach(e => e.remove());
+
+        let stops = [];
+
+        if (displayMode === 3 && currentStop) {
+            stops.push({
+                stopPoint: currentStop.stopPoint,
+                isTimingPoint: currentStop.isTimingPoint,
+                timetabledDepartureDateTime:
+                    currentStop.timetabledDepartureDateTime,
+                expectedDepartureDateTime:
+                    currentStop.expectedDepartureDateTime,
+                __current: true
+            });
+        }
+
+        nextStops.forEach(s => stops.push(s));
+        if (stops.length === 0) return;
+
+        stops.forEach(stop => {
+    const div = document.createElement("div");
+
+    const stopId = stop.stopPoint.ref;
+    div.dataset.stopId = stopId;
+
+    div.className = "stop";
+
+    if (stop.isTimingPoint) div.classList.add("timingpoint");
+    else div.classList.add("regular");
+
+    if (stop.__current) div.classList.add("current");
+
+    const delayHTML = calcDelay(
+        stop.timetabledDepartureDateTime,
+        stop.expectedDepartureDateTime
+    );
+
+    const connections = stop.connections || [];
+
+let busHTML = "";
+let otherHTML = "";
+
+connections.forEach(conn => {
+
+    if (conn.transportModeCode === "BUS" && conn.lineDesignation) {
+        busHTML += `<img src="images/bus/${conn.lineDesignation}.svg">`;
+    }
+
+    else if (conn.transportModeCode === "METRO") {
+        otherHTML += `<img src="images/metro/METRO.svg">`;
+    }
+
+    else if (conn.transportModeCode === "S-TOG") {
+        otherHTML += `<img src="images/stog/STOG.svg">`;
+    }
+
+});
+
+div.innerHTML = `
+    <div class="stop-time">
+        ${formatTime(stop.timetabledDepartureDateTime)}
+    </div>
+
+    <div class="dot"></div>
+
+    <div class="stop-content">
+        <div class="stop-name">
+            ${stop.stopPoint.name}
+            ${delayHTML}
+        </div>
+
+        <div class="connections">
+            <div class="bus-connections">
+                ${busHTML}
+            </div>
+            <div class="other-connections">
+                ${otherHTML}
+            </div>
+        </div>
+    </div>
+`;
+
+    timeline.appendChild(div);
+});
+
+
+        const dots = timeline.querySelectorAll(".dot");
+        if (dots.length >= 2) {
+            const first = dots[0];
+            const last = dots[dots.length - 1];
+            const start = first.offsetTop + first.offsetHeight / 2;
+            const end = last.offsetTop + last.offsetHeight / 2;
+            line.style.top = start + "px";
+            line.style.height = (end - start) + "px";
+        }
+
+        const active = timeline.querySelector(".stop.current");
+
+if (active) {
+    const id = active.dataset.stopId;
+
+    if (id !== lastCurrentStopId) {
+        active.scrollIntoView({ block: "center", behavior: "smooth" });
+        lastCurrentStopId = id;
+    }
+}
+
+
+    } catch (err) {
+        console.error("Timeline-fejl:", err);
+    }
+}
+
+loadTimeline();
+setInterval(loadTimeline, 1000);
+function updateClock() {
+    const now = new Date();
+    document.getElementById("clock").innerText =
+        now.toLocaleTimeString("da-DK", {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit"
+        });
+}
+
+updateClock();
+setInterval(updateClock, 1000);
+
+</script>
+
+</body>
+</html>
